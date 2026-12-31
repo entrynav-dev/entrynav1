@@ -77,6 +77,38 @@ and asks for an explicit `--f15a`; it never falls back to another car's captured
 The old E-Sys-trace value is therefore no longer a default. An explicit `--f15a` remains
 available for a recovery case where the F101 response lacks the long fingerprint.
 
+## Flash-safety gates and complete coding backup
+
+Before an EVFS erase, `unlock` performs these checks in order:
+
+1. The L3 key is loaded and its signature for the fixed test seed is compared with the
+   captured BTLD `00001ABA` signature. A wrong key stops before authentication or erase.
+2. For EVFS `130_026_001`, a complete pre-flash backup is validated for the connected VIN.
+   The check covers the SHA-256 manifest, expected BTLD/CAFD/SWFL baseline, absence of a
+   `TYPE_46` placeholder, F15A presence, recorded valid NCD state, stock SWFL hash and VIN
+   binding. `--skip-coding-backup-check` is an explicit controlled-bench override.
+3. DME PID `0x42` (`12 01 42` → `41 42`) is read twice, two seconds apart. The lower reading
+   must be at least `13.0 V`. A failed read or low reading fails closed; `--skip-voltage-check`
+   is a bench-only override.
+
+The complete coding backup is produced by `entrynav1_coding_backup_restore.py` through
+`entrynav1_ncd_coding.py`, which uses coding session `10 03` / `10 41`, L3 coding auth and
+the private NCD key. It saves NCD groups `0x3000–0x3007`, CPS `0x37FE`, the six `/coding`
+files reconstructed from groups, raw F101/F15A metadata and a manifest. Restore verifies the
+signature and backup before writing, writes NCD/CPS, waits for reset, uploads `/coding`, and
+checks F101, NCD signature, CPS, `/coding` bytes and `HMI.service`. The helper is currently
+limited to the `130.026.001` baseline.
+
+The separate upstream `entrynav1_coding.py` path (`--restore-coding`) captures only raw UDS
+coding blocks in the same run. It is not the complete backup and does not create the
+filesystem `/coding` files. SSH Exploiter uses the complete flow as a prerequisite and leaves
+the upstream option separately selectable.
+
+After the reset, cleanup sends extended/default session and the best-effort reverse sequence:
+flash mode off (`31 01 0F 0C 00`), extended mode off (`31 01 10 03 00`), CommunicationControl
+normal (`28 00 01`) and DTC on (`85 01`). Residual flash/CommunicationControl state can leave
+the display dark although HMI is running.
+
 ## The switch and debug mode
 
 `check_debug_mode()` reads two bytes from `/var/opt/firewall/switch` as big-endian `v`.
@@ -103,6 +135,19 @@ The file is 2 bytes, mode 0644 root:root. `stat`/live output:
 
 `/var` is a separate ext4 partition from EVFS and is persistent across reboot and E-Sys
 coding.
+
+The stock car has no root SSH, so the switch cannot be read before the first flash. It is
+captured during the first patched-EVFS root window, before finalize writes `04 86`. The known
+field value is `02 1D`, but the tool records the actual bytes and mode (or an explicit absent
+marker) rather than assuming that value. Each capture is written to a new private JSON
+snapshot (`0700` directory, `0600` file); old snapshots are never overwritten.
+
+On a rerun, a live value of `04 86` is ambiguous: it may be the value written by an interrupted
+run. The tool therefore refuses to auto-capture it as the original and requires the saved
+snapshot (`--switch-backup` for `unlock`/`root-window`, or `restore-switch` when restoring).
+Restore is intentionally last: debug SSH is normally needed for `/coding` restoration and
+E-Sys/SVK repair. After `restore-switch`, removal of an originally-absent file or restoration
+of an original `02 1D` takes effect on the next boot.
 
 ## FIS
 

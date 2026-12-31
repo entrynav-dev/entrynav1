@@ -1,17 +1,25 @@
 #!/usr/bin/env python3
-"""EntryNav1 (HU_ENTRYNAV, 130.026.001) automated SSH unlock.
+"""EntryNav1 (HU_ENTRYNAV) automated SSH unlock with flash-safety gates.
 
 Supported EVFS: SWFL_00002465 010_006_019, 130_008_003, 130_009_004, 130_016_001, 130_026_001.
 Bench-verified flow (2026-12-29, BTLD 00001ABA, EVFS SWFL_00002465_130_026_001):
 
   1. Build a patched EVFS SWFL from your own stock SWFL (no firmware is shipped).
-  2. Flash the patched EVFS over UDS (session 02 + L3 + F15A + RequestDownload).
-  3. Catch the brief root SSH window after the reset (patched check_debug_mode
+  2. For 130.026.001 verify a complete NCD/CPS + /coding backup for this car's
+     VIN, validate the L3 key and read the DME voltage twice.
+  3. Flash the patched EVFS over UDS (session 02 + L3 + F15A + RequestDownload).
+  4. Clear residual flash/CommunicationControl modes after the reset.
+  5. Catch the brief root SSH window (patched check_debug_mode
      makes the EVFS choose the Linux-debug branch).
-  4. Write /var/opt/firewall/switch = 04 86 and restore the original
-     debug_mode_manager-3.9.0 bytes from the downloaded running file.
-  5. Reboot.  The stock EVFS then selects debug mode from the switch, starts
-     sshd, and FIS stays valid because the debug manager is the original file.
+  6. Capture the original /var/opt/firewall/switch before writing 04 86, then
+     restore the original debug_mode_manager-3.9.0 bytes from the running file.
+  7. Reboot. The restored stock debug manager selects debug mode from the
+     switch, starts sshd, and FIS stays valid because the manager is original.
+
+The EVFS container itself remains patched.  A complete backup contains NCD/CPS,
+the six reconstructed /coding files, F101, F15A and a manifest; the standalone
+``entrynav1_coding_backup_restore.py`` restores it.  Upstream's optional
+``--restore-coding`` raw-block path is separate and still experimental.
 
 This script does not contain or download L3 keys, BMW firmware, passwords or
 SSH host private keys.  Supply your own paths and enter the root password.
@@ -32,6 +40,7 @@ import tempfile
 import time
 import types
 
+import entrynav1_remote as remote
 from entrynav1_evfs_patch import (
     DEBUG_MANAGER_OFFSET,
     EVFS_VERSIONS,
@@ -46,16 +55,33 @@ from entrynav1_coding import (
     restore_coding,
     save_coding_backup,
 )
+from entrynav1_coding_gate import (
+    CodingBackupGateError,
+    requires_full_backup,
+    verify_for_unlock as verify_coding_backup_for_unlock,
+)
 from entrynav1_uds import (
     HU,
     HsfzClient,
     ProtocolError,
+    cleanup_residual_modes,
     discover_gateways,
     enter_and_authenticate,
     format_entry,
     parse_svk,
     parse_svk_fingerprint,
+    read_battery_voltage,
     read_vin,
+    validate_l3_key,
+)
+from entrynav1_switch import (
+    SwitchStateError,
+    capture_state as capture_switch_state,
+    describe_state,
+    load_snapshot as load_switch_snapshot,
+    restore_state as restore_switch_state,
+    save_snapshot as save_switch_snapshot,
+    select_original as select_original_switch,
 )
 
 BTLD_EXPECTED = "00001ABA"
@@ -154,6 +180,64 @@ def resolve_f15a(explicit, info):
     else:
         say("F15A override: %s" % f15a.hex(" "))
     return f15a
+
+
+def require_charger_voltage(client, args):
+    """Refuse to erase anything unless the DME reports a charger-level supply."""
+    if getattr(args, "skip_voltage_check", False):
+        say("WARNING: charger voltage gate skipped (--skip-voltage-check)")
+        return
+    minimum = getattr(args, "min_voltage", 13.0)
+    readings = []
+    for attempt in range(2):
+        try:
+            voltage, raw = read_battery_voltage(client)
+        except Exception as exc:  # noqa: BLE001 - preflight must fail closed
+            raise ProtocolError(
+                "STOP: cannot read DME voltage (%s: %s); connect a charger and retry, "
+                "or use --skip-voltage-check only on a bench supply"
+                % (type(exc).__name__, exc)
+            )
+        readings.append(voltage)
+        say("battery voltage: %.2f V (DME OBD 01 42 -> %s)" % (voltage, raw.hex(" ")))
+        if attempt == 0:
+            time.sleep(2.0)
+    if min(readings) < minimum:
+        raise ProtocolError(
+            "STOP: battery voltage %.2f V is below %.2f V; connect the charger and retry"
+            % (min(readings), minimum)
+        )
+    say("voltage gate OK: %.2f V >= %.2f V" % (min(readings), minimum))
+
+
+def require_complete_coding_backup(args, info, profile):
+    """Require a verified complete coding backup before an unlock where supported."""
+    if not requires_full_backup(profile["version"]):
+        say("NOTE: the complete signed coding backup gate currently supports only "
+            "EVFS 130_026_001; profile %s keeps the upstream experimental coding path."
+            % profile["version"])
+        return
+    if getattr(args, "skip_coding_backup_check", False):
+        say("WARNING: complete coding backup gate skipped (--skip-coding-backup-check)")
+        return
+    try:
+        backup_dir, report = verify_coding_backup_for_unlock(
+            getattr(args, "coding_backup", None),
+            info.get("vin"),
+            profile["version"],
+            stock_swfl=getattr(args, "stock_swfl", None),
+        )
+    except CodingBackupGateError as exc:
+        raise ProtocolError(
+            "STOP: complete pre-flash NCD/CPS + /coding backup required: %s. "
+            "Create one with entrynav1_coding_backup_restore.py backup, then pass "
+            "--coding-backup PATH. For a controlled bench-only run, "
+            "--skip-coding-backup-check overrides this gate." % exc
+        ) from exc
+    say("complete coding backup verified: %s" % backup_dir)
+    say("  %d NCD groups, %d /coding files, %d SVK entries, pre-flash baseline and VIN match"
+        % (report.groups, report.coding_files, report.svk_count))
+    args._coding_backup_verified = str(backup_dir)
 
 
 def inspect_unit(client, gateway=None, local_ip=None):
@@ -331,6 +415,29 @@ def wait_for_ssh_window(gateway, tester, timeout, label="SSH window"):
     return None
 
 
+def post_flash_cleanup(gateway, local_ip, tester, wait_seconds=240.0):
+    """Clear residual flash/CommunicationControl modes after the unit answers."""
+    deadline = time.monotonic() + wait_seconds
+    last = "no answer"
+    while time.monotonic() < deadline:
+        try:
+            with HsfzClient(gateway, local_ip, timeout=5.0, pending_timeout=30.0,
+                            tester=tester) as client:
+                client.request(HU, bytes.fromhex("10 03"), bytes.fromhex("50 03"))
+                cleanup_residual_modes(client, say)
+                try:
+                    client.request(HU, bytes.fromhex("10 01"), bytes.fromhex("50 01"))
+                except Exception:
+                    pass
+            say("POST-FLASH CLEANUP OK: flash mode off, communication normal, DTC on")
+            return True
+        except Exception as exc:  # noqa: BLE001 - the unit is rebooting
+            last = "%s: %s" % (type(exc).__name__, exc)
+            time.sleep(3.0)
+    say("WARNING: post-flash cleanup did not complete (%s)" % last)
+    return False
+
+
 def find_password(args):
     if getattr(args, "_password", None):
         return args._password
@@ -423,6 +530,35 @@ def root_window_actions(ip, args, password, profile):
         raw[DEBUG_MANAGER_OFFSET:DEBUG_MANAGER_OFFSET + 8] = ORIGINAL_DEBUG_STUB
         if hashlib.sha256(raw).hexdigest() != profile["original_debug_manager_sha256"]:
             raise RuntimeError("local byte reverse did not produce the original manager")
+
+        # Capture /var before finalizing. This is the only point where the true
+        # original value is available: the stock car has no root SSH.
+        switch_ssh = remote.make_ssh(
+            ip,
+            password,
+            hostkey=hostkey,
+            plink=getattr(args, "plink", None),
+            pscp=getattr(args, "pscp", None),
+            log=say,
+        )
+        live_switch = capture_switch_state(switch_ssh)
+        provided_path = getattr(args, "switch_backup", None)
+        provided = load_switch_snapshot(provided_path) if provided_path else None
+        snapshot, should_save = select_original_switch(
+            live_switch, provided, vin=getattr(args, "_vin", None)
+        )
+        if should_save:
+            backup_dir = getattr(args, "switch_backup_dir", None)
+            if not backup_dir:
+                backup_dir = (pathlib.Path(getattr(args, "work_dir", None) or "work")
+                              / "switch-backups")
+            saved = save_switch_snapshot(backup_dir, snapshot).resolve()
+            say("  original switch saved privately: %s" % saved)
+            say("  if this run is interrupted after the switch write, resume with "
+                "--switch-backup %s" % saved)
+        else:
+            say("  using supplied original switch snapshot: %s" % provided_path)
+
         orig = td / "debug_manager.orig"
         orig.write_bytes(raw)
         say("  uploading original debug manager to /tmp/dm.orig...")
@@ -566,6 +702,7 @@ def cmd_unlock(args):
     try:
         with client as c:
             info = preflight_client(c, args)
+            args._vin = info.get("vin")
             ip = info["ip"]
             if info["ssh_open"]:
                 say("SSH is already open at %s; no changes needed." % ip)
@@ -580,6 +717,9 @@ def cmd_unlock(args):
                     "stock SWFL version %s does not match HU EVFS version %s"
                     % (profile["version"], info["evfs_version"])
                 )
+            validate_l3_key(args.l3_key)
+            require_complete_coding_backup(args, info, profile)
+            require_charger_voltage(c, args)
             if not args.yes:
                 say("This will erase and reflash the EVFS of the connected HU, then create a temporary")
                 say("root window. Type UNLOCK to continue (run with --yes for non-interactive).")
@@ -601,6 +741,13 @@ def cmd_unlock(args):
         say("STOP: %s: %s" % (type(exc).__name__, exc))
         return 2
 
+    cleanup_ok = True
+    if not getattr(args, "no_post_cleanup", False):
+        cleanup_ok = post_flash_cleanup(
+            gateway, getattr(args, "local_ip", None), int(args.tester_address, 16),
+            getattr(args, "cleanup_wait", 240.0),
+        )
+
     say("waiting for temporary SSH window after reset...")
     ip = wait_for_ssh_window(gateway, int(args.tester_address, 16), args.window_timeout)
     if not ip:
@@ -616,7 +763,7 @@ def cmd_unlock(args):
         return 4
     ok = verify_after_reboot(ip2, args, password, profile, hostkey)
     say("FINAL: SSH %s at %s | state %s" % ("OK" if ok else "UNVERIFIED", ip2,
-                                              "stock EVFS + stock debug_manager + switch"))
+                                              "patched EVFS container + stock debug_manager + debug switch"))
     if not ok:
         return 5
     if coding_backup is not None:
@@ -655,6 +802,10 @@ def cmd_unlock(args):
             args._coding_restore_status = "failed: %s" % exc
             say("CODING RESTORE FAILED: %s" % exc)
             say("Coding backup is at: %s — use E-Sys to code the HU." % coding_backup_path)
+    if not cleanup_ok:
+        say("WARNING: post-flash cleanup did not complete; SSH is up but residual modes may")
+        say("still affect the display. Retry with: entrynav1_ssh_unlock.py cleanup ...")
+        return 6
     return 0
 
 
@@ -687,6 +838,7 @@ def cmd_root_window(args):
 
 
 def cmd_restore(args):
+    validate_l3_key(args.l3_key)
     gateway, client = connect_for(args)
     args.gateway = gateway
     stock = pathlib.Path(args.stock_swfl).read_bytes()
@@ -696,11 +848,76 @@ def cmd_restore(args):
         if info["evfs_version"] and info["evfs_version"] != profile["version"]:
             say("WARNING: HU reports EVFS %s but supplied stock SWFL is %s"
                 % (info["evfs_version"], profile["version"]))
+        require_charger_voltage(c, args)
         args.f15a = resolve_f15a(getattr(args, "f15a", None), info)
         if not args.yes and input("Type RESTORE to reflash the stock EVFS> ").strip() != "RESTORE":
             return 2
         run_flash(c, stock, args, profile, known_good=False)
-    say("stock EVFS written; unit should return to normal field mode after reboot")
+    say("stock EVFS image written; the debug switch remains set until restore-switch")
+    cleanup_ok = True
+    if not getattr(args, "no_post_cleanup", False):
+        cleanup_ok = post_flash_cleanup(
+            gateway, getattr(args, "local_ip", None), int(args.tester_address, 16),
+            getattr(args, "cleanup_wait", 240.0),
+        )
+    if not cleanup_ok:
+        say("WARNING: residual-mode cleanup did not complete; retry the cleanup command")
+        return 6
+    say("REMINDER: this does not restore NCD/CPS, /coding, the F101 SVK record or /var switch")
+    return 0
+
+
+def cmd_cleanup(args):
+    gateway = resolve_gateway(args)
+    args.gateway = gateway
+    ok = post_flash_cleanup(
+        gateway, getattr(args, "local_ip", None), int(args.tester_address, 16),
+        args.cleanup_wait,
+    )
+    return 0 if ok else 6
+
+
+def cmd_restore_switch(args):
+    """Restore the pre-write /var switch value, usually as the final unwind step."""
+    snapshot = load_switch_snapshot(args.switch_backup)
+    password = find_password(args)
+    hostkey = resolve_hostkey(args.ssh_ip, args)
+    ssh = remote.make_ssh(
+        args.ssh_ip,
+        password,
+        hostkey=hostkey,
+        plink=getattr(args, "plink", None),
+        pscp=getattr(args, "pscp", None),
+        log=say,
+    )
+    current = capture_switch_state(ssh)
+    original = snapshot.state
+    say("switch snapshot: %s (captured %s)" % (args.switch_backup, snapshot.captured_at))
+    say("current /var switch: %s" % describe_state(current))
+    say("saved original:      %s" % describe_state(original))
+    if not (current.same_as(original) or current.is_debug):
+        raise SwitchStateError(
+            "refusing to change an unexpected live switch value; expected the saved "
+            "original or the debug value 04 86"
+        )
+    if current.same_as(original):
+        say("switch already matches the saved original; nothing to write")
+    else:
+        if not getattr(args, "yes", False):
+            say("This restores the original switch and normally disables debug SSH at the next boot.")
+            if input("Type ORIGINAL to continue> ").strip() != "ORIGINAL":
+                say("aborted")
+                return 2
+        restore_switch_state(ssh, snapshot, probe=current)
+        say("switch restored; verified")
+    if getattr(args, "reboot", False):
+        say("rebooting to apply the restored switch")
+        try:
+            ssh.run("sync; /sbin/reboot", timeout=15.0)
+        except Exception:
+            pass
+    else:
+        say("reboot the head unit to apply the restored switch")
     return 0
 
 
@@ -724,6 +941,11 @@ def add_ssh_args(p, need_flash=True):
     p.add_argument("--restore-coding", action="store_true",
                    help="EXPERIMENTAL: back up coding blocks before flash and try to restore them "
                         "after the unlock reboot (readback + CAFD check; E-Sys fallback may still be needed)")
+    p.add_argument("--coding-backup", type=pathlib.Path,
+                   help="verified complete NCD/CPS + /coding backup required before a 130_026_001 "
+                        "unlock (backup directory or its entrynav_original_*.json)")
+    p.add_argument("--skip-coding-backup-check", action="store_true",
+                   help="controlled bench/recovery only: bypass the complete coding backup gate")
     p.add_argument("--password-file", help="optional first line of a local file (not committed)")
     p.add_argument("--hostkey", help="optional pinned SSH SHA256 host-key fingerprint")
     p.add_argument("--plink", help="path to plink.exe")
@@ -731,6 +953,19 @@ def add_ssh_args(p, need_flash=True):
     p.add_argument("--window-timeout", type=float, default=300.0)
     p.add_argument("--reboot-timeout", type=float, default=300.0)
     p.add_argument("--post-reboot-delay", type=float, default=15.0)
+    p.add_argument("--min-voltage", type=float, default=13.0,
+                   help="minimum DME voltage before any flash (default 13.0)")
+    p.add_argument("--skip-voltage-check", action="store_true",
+                   help="bench supply only: skip the charger-voltage gate")
+    p.add_argument("--no-post-cleanup", action="store_true",
+                   help="skip the automatic residual flash/CommunicationControl cleanup")
+    p.add_argument("--cleanup-wait", type=float, default=240.0,
+                   help="seconds to wait for the unit to answer for cleanup (default 240)")
+    p.add_argument("--switch-backup", type=pathlib.Path,
+                   help="saved original-switch JSON to reuse after an interrupted run")
+    p.add_argument("--switch-backup-dir", type=pathlib.Path,
+                   default=pathlib.Path("backups") / "switch",
+                   help="private directory for the first root window's switch snapshot")
 
 
 def main(argv=None):
@@ -760,6 +995,25 @@ def main(argv=None):
     add_network_args(r); add_ssh_args(r)
     r.add_argument("--yes", action="store_true")
     r.set_defaults(func=cmd_restore)
+
+    cl = sub.add_parser("cleanup", help="clear residual flash/CommunicationControl modes")
+    add_network_args(cl)
+    cl.add_argument("--cleanup-wait", type=float, default=240.0)
+    cl.set_defaults(func=cmd_cleanup)
+
+    rs = sub.add_parser("restore-switch",
+                        help="restore the original /var switch captured before finalization")
+    rs.add_argument("--ssh-ip", required=True, help="current root SSH IP of the head unit")
+    rs.add_argument("--switch-backup", type=pathlib.Path, required=True,
+                    help="JSON snapshot saved by the first root window")
+    rs.add_argument("--password-file", help="optional first line of a local root-password file")
+    rs.add_argument("--hostkey", help="optional pinned SSH SHA256 host-key fingerprint")
+    rs.add_argument("--plink", help="path to PuTTY plink")
+    rs.add_argument("--pscp", help="path to PuTTY pscp")
+    rs.add_argument("--yes", action="store_true", help="do not ask for confirmation")
+    rs.add_argument("--reboot", action="store_true",
+                    help="reboot after restoring (will normally end root SSH)")
+    rs.set_defaults(func=cmd_restore_switch)
 
     args = ap.parse_args(argv)
     try:

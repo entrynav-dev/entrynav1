@@ -28,11 +28,28 @@ HU are saved locally under `<work_dir>/coding_backups/`. Coding data is vehicle-
 may contain configuration details; keep those JSON backups private and never commit or post
 them. They contain no password, but they are not redacted.
 
+The separate complete backup workflow (`[coding] keys`, `[coding] backup_dir`) saves NCD/CPS,
+the six reconstructed `/coding` files, F101/F15A metadata and a manifest with `0700`
+directories and `0600` files. It contains the VIN and vehicle coding and is required before a
+`130.026.001` unlock. Keep it out of Git and copy it to encrypted off-device storage. The
+coding key JSON is private key material; configure its path in the local INI or
+`F31_CODING_KEYS`.
+
+At the first patched-EVFS root window, the original `/var/opt/firewall/switch` state (exact
+bytes/mode or absent) is saved in a private JSON snapshot under `switch_backup_dir`. This
+snapshot contains a VIN hash. It never contains the root password or debug-manager bytes.
+The unlock flow refuses to treat a live `04 86` value as the original because it may be the
+value written by an interrupted run; an explicit saved snapshot is required on that path.
+`restore-switch` normally ends debug SSH at the next boot.
+
 For automation, the password is passed to the local PuTTY `plink.exe`/`pscp.exe` process via
 its `-pw` option, so it is visible to a local process-list viewer while a command runs. It is
 not written to a file by this tool. If that is a concern, run the tool on a single-user bench
 PC. On a hardened system, use a local PuTTY session with Pageant/auth instead of the password
 options after modifying the wrapper.
 
-Do not post your `l3_*.py`, passwords, full SVK dumps, VIN-coded diagnostic logs or BMW
+The safety gates and complete coding restore are covered by offline tests only. The complete
+restore wrapper has not been run end-to-end on a vehicle, and the F101 `TYPE_46` SVK entry
+still requires E-Sys/SVKManager. Do not post your `l3_*.py`, `coding_keys.json`, passwords,
+full SVK dumps, complete coding backups, switch snapshots, VIN-coded diagnostic logs or BMW
 firmware in issues. SVK inventories and error messages are usually enough for support.

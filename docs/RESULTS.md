@@ -210,3 +210,38 @@ reports `known_profile_version` for each. They remain **offline-built/hash-verif
 neither has been flashed. Supported EVFS versions are now five (still only 130_026_001
 bench-verified). The standard 38-test suite passes; the builder check covers all five when
 pointed at an aggregated stock directory.
+
+## Flash-safety port on v1.5.0 (fork branch, 2026-12-31)
+
+The safety work was rebased onto upstream `f1f0155` rather than the older F15A-only
+base. The five EVFS profiles, upstream experimental `--restore-coding` path, status
+reporting and E-Sys folder modes were kept; the removed old Tk unlock GUI was not
+reintroduced. SSH Exploiter is the only GUI and now carries the safety flow.
+
+Added:
+
+- a hard pre-unlock gate for `130.026.001` requiring a complete NCD/CPS + `/coding`
+  backup that validates for the connected VIN, stock SWFL, pre-flash F101 baseline and
+  manifest;
+- an in-GUI read-only complete-backup action and automatic selection of the newest valid
+  backup for that VIN; the unlock button stays disabled without it;
+- two DME-voltage readings (PID `0x42`, minimum `13.0 V` by default) before erase;
+- automatic post-reset flash-mode/CommunicationControl cleanup plus a `cleanup` command;
+- capture of the original `/var/opt/firewall/switch` bytes/mode or an explicit absent
+  marker before the switch is written, private snapshots, rerun guard and
+  `restore-switch`;
+- the complete signed-coding backup/restore toolkit under non-conflicting
+  `entrynav1_ncd_coding.py` / `entrynav1_coding_backup_restore.py` names, with the
+  upstream raw-block coding module left intact;
+- an L3 key self-test before write and tests for all new helpers.
+
+The complete helper remains limited to the `130.026.001` baseline. Its restore wrapper has
+not been run end-to-end on a vehicle; the manual second-car restore is the prior evidence.
+The F101 `TYPE_46`/SVK repair and brick recovery remain open.
+
+Offline verification on this branch: **97 tests passed, 1 optional password-crypt test
+skipped**, using the full PSdZData, all five stock SWFLs and the private E-Sys
+`resource.jar`. The Tk app was smoke-tested with the private INI for construction,
+backup gating and automatic selection of a synthetic complete backup for a matching VIN.
+No live vehicle test was performed. Final state strings now correctly describe
+“patched EVFS container + stock debug manager + debug switch”.

@@ -77,6 +77,14 @@ class EntryNav1Config:
         self.window_timeout = float(cfg.get("connection", "window_timeout", fallback="300"))
         self.reboot_timeout = float(cfg.get("connection", "reboot_timeout", fallback="300"))
         self.post_reboot_delay = float(cfg.get("connection", "post_reboot_delay", fallback="15"))
+        self.min_voltage = float(cfg.get("safety", "min_voltage", fallback="13.0"))
+        self.cleanup_wait = float(cfg.get("safety", "cleanup_wait", fallback="240"))
+        self.switch_backup_dir = _path(
+            base, cfg.get("safety", "switch_backup_dir", fallback="backups/switch"))
+        self.coding_keys = _path(
+            base, cfg.get("coding", "keys", fallback=""))
+        self.coding_backup_dir = _path(
+            base, cfg.get("coding", "backup_dir", fallback="backups"))
 
         self.username = cfg.get("ssh", "username", fallback="root").strip() or "root"
         self.password = cfg.get("ssh", "password", fallback="")
