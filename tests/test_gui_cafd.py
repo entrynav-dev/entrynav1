@@ -53,10 +53,12 @@ class GuiCafdTest(unittest.TestCase):
         self.assertIn("cannot be detected automatically", text)
         self.assertIn("DES crypt", text)
 
-    def test_complete_backup_note_explains_what_the_pipeline_does_not_cover(self):
+    def test_complete_backup_note_distinguishes_vehicle_coding_from_six_files(self):
         self.assertIn("six files under /coding", gui.COMPLETE_BACKUP_NOTE)
-        self.assertIn("restore that backup afterwards", gui.COMPLETE_BACKUP_NOTE)
-        self.assertIn("the unlock process does not", gui.COMPLETE_BACKUP_NOTE)
+        self.assertIn("Restore this backup afterwards", gui.COMPLETE_BACKUP_NOTE)
+        self.assertIn("Keep Restore coding afterwards checked", gui.COMPLETE_BACKUP_NOTE)
+        self.assertIn("restores the vehicle coding", gui.COMPLETE_BACKUP_NOTE)
+        self.assertIn("does not restore the six files", gui.COMPLETE_BACKUP_NOTE)
         self.assertNotIn("separate from", gui.COMPLETE_BACKUP_NOTE)
         self.assertNotIn("upstream", gui.COMPLETE_BACKUP_NOTE.lower())
 

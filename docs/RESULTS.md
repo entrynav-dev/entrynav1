@@ -438,9 +438,9 @@ The action section's note previously said the complete backup "is separate from 
 pipeline's UDS coding restore", which did not explain what either path actually covers. It
 now reads:
 
-> Before unlocking 130.026.001, click the **Back up NCD/CPS + /coding…** button. You will need
-> to restore that backup afterwards; the unlock process does not restore the six files under
-> `/coding`.
+> Before unlocking 130.026.001, click the **Back up NCD/CPS + /coding…** button. Keep Restore
+> coding afterwards checked: that restores the vehicle coding, but it does not restore the six
+> files under `/coding`. Restore this backup afterwards to recover those files.
 
 The similar "integrated pipeline restores the UDS coding blocks and SVK" follow-up and the
 non-130.026.001 status text were also simplified so the GUI does not require the user to know
