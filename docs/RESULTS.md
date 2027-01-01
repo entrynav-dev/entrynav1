@@ -311,14 +311,17 @@ from the 24-entry CAFD-complete state with coding restore enabled still used the
 completed both 462-block transfers, restored stock SWFL, recreated CAFD, returned both modes
 to 0, and finished with 24 entries identical to the initial SVK (rc=0).
 
-## Flash-safety rebase onto v1.7.1 (fork branch, 2027-01-01)
+## Flash-safety rebase onto v1.7.2 (fork branch, 2027-01-01)
 
-The safety branch was rebuilt from upstream `2888ffc` (v1.7.1) rather than merged from
+The safety branch was rebuilt from upstream `0493ef1` (v1.7.2) rather than merged from
 the older F15A-only base. The upstream integrated pipeline remains authoritative:
 
 - automatic stock `SWFL_00002465` restore after the debug stage;
 - default CAFD coding restore with the no-CAFD guard;
-- direct-HU fast transfer and gateway fallback;
+- required direct-HU fast transfer with a nonzero HU IPv4 address;
+- fail-closed refusal before any EVFS erase/write when the HU reports `0.0.0.0` or direct
+  activation fails; the old gateway path is only an explicit `--allow-gateway-fallback`
+  opt-in;
 - safe 4 KiB original-page root-window restore;
 - pre-reset flash-mode restoration and post-coding `100A`/`100E` mode audit;
 - final full SVK comparison against the initial snapshot (exit code 8 on mismatch).
@@ -343,7 +346,7 @@ available for that filesystem layer and for private-key NCD signature validation
 currently limited to the `130.026.001` baseline; its restore wrapper has not been run
 end-to-end on a vehicle.
 
-Offline verification on this branch: **131 tests passed, 1 optional password-crypt test
+Offline verification on this branch: **138 tests passed, 1 optional password-crypt test
 skipped**, using the full PSdZData, all five stock SWFLs and the private E-Sys
 `resource.jar`. The Tk app was smoke-tested for the new unlock gate: unlock was disabled with
 no complete backup, then a synthetic complete backup for the matching VIN was created,
@@ -365,7 +368,7 @@ it is not a separate persistent ruleset to copy back. `/var` is outside EVFS and
 across EVFS flashes and E-Sys coding, so flashing factory firmware alone can leave debug SSH
 enabled.
 
-Offline verification on this branch: **133 tests passed, 1 optional password-crypt test
+Offline verification on this branch: **138 tests passed, 1 optional password-crypt test
 skipped**, using the full PSdZData, all five stock SWFLs and the private E-Sys
 `resource.jar`. The new tests cover the GUI reminder for gated and non-gated EVFS profiles
 and the helper's final-step reminder text. No live vehicle test was performed.

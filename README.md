@@ -16,12 +16,13 @@ It includes v1.7.1's checked-by-default coding restore, CAFD-missing warning/unc
 SSH-open confirmation, plus v1.7.0's integrated unlock pipeline. It builds on v1.6.0 and
 earlier releases.
 
-> **Fork safety additions (not in the upstream v1.7.1 download).** This branch adds a
+> **Fork safety additions (not in the upstream v1.7.2 download).** This branch adds a
 > required complete NCD/CPS + `/coding` backup gate for `130.026.001`, a two-reading DME
 > charger-voltage gate, private original-`/var/switch` snapshots with `restore-switch`, and
 > a recovery-only cleanup command. It keeps upstream's automatic stock-SWFL restore, default
-> CAFD coding restore, mode audit and exact SVK comparison. The fork additions are covered by
-> offline tests; the combined GUI flow has not itself been run end-to-end on a vehicle.
+> CAFD coding restore, mode audit, exact SVK comparison and v1.7.2's fail-closed direct-HU
+> IP guard. The fork additions are covered by offline tests; the combined GUI flow has not
+> itself been run end-to-end on a vehicle.
 
 **Support:** This is a free, independent project. If it helped you and you feel generous,
 you can [send a PayPal donation to @BimmerSLO](https://paypal.me/BimmerSLO). Thank you!

@@ -79,7 +79,7 @@ available for a recovery case where the F101 response lacks the long fingerprint
 
 ## Fork safety gates and complete coding backup
 
-The v1.7.1 integrated pipeline now calls `restore_flash_mode()` before every reset and on
+The upstream integrated pipeline calls `restore_flash_mode()` before every reset and on
 failure, audits `100A` flash/transport mode and `100E` operating mode after coding restore,
 and compares the final F101 SVK multiset with the initial snapshot. The fork does not replace
 those checks.
