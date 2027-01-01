@@ -149,6 +149,15 @@ VIN-matched original snapshot; ambiguous different originals require an explicit
 `--switch-backup` file. `restore-switch` is the final unwind step after coding and any SVK
 work.
 
+The debug firewall rule is applied at boot by the stock debug manager from this persistent
+switch. The running firewall state is not the thing to copy: by the time the first root
+window exists, the temporary debug boot has already applied the SSH rule. Restoring the
+pre-write switch value and rebooting lets the stock boot path regenerate the original
+network policy. Because `/var` survives both EVFS flushes and E-Sys coding, a full E-Sys
+flash is not a substitute for this step. The SSH Exploiter unlock-success popup and the
+complete coding helper's success output now remind the operator to run `restore-switch` after
+the HMI check and any fallback E-Sys work; the helper does not perform that step itself.
+
 ## FIS
 
 EVFS contains `etc/fis/db/00003A.xml` with a FIS record for

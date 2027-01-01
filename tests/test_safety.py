@@ -251,6 +251,13 @@ class ToolImportTests(unittest.TestCase):
         self.assertTrue(hasattr(core, "cmd_restore_switch"))
         self.assertTrue(hasattr(core, "require_complete_coding_backup"))
 
+    def test_restore_reminder_names_final_command_and_esys_limitation(self):
+        reminder = "\n".join(coding_cli.FINAL_STEP_REMINDER)
+        self.assertIn("FINAL STEP", reminder)
+        self.assertIn("restore-switch", reminder)
+        self.assertIn("--switch-backup", reminder)
+        self.assertIn("E-Sys/full flash does not undo the debug switch", reminder)
+
     def test_all_commands_are_registered(self):
         for command in ("build", "preflight", "unlock", "root-window",
                         "restore", "restore-switch", "cleanup"):

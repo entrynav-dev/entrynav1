@@ -349,3 +349,23 @@ skipped**, using the full PSdZData, all five stock SWFLs and the private E-Sys
 no complete backup, then a synthetic complete backup for the matching VIN was created,
 selected and verified, enabling unlock; the upstream coding-restore checkbox remained
 checked by default. No live vehicle test was performed.
+
+## Final-step reminders (fork branch, 2027-01-01)
+
+The unlock-success popup in SSH Exploiter and the complete coding helper's `RESTORE OK`
+output now remind the operator to restore the original `/var/opt/firewall/switch` after the
+HMI check and any fallback E-Sys work. They explain that an E-Sys or full flash does not undo
+the debug switch or restore the original SSH/firewall state. The reminder covers every EVFS
+profile; the helper reminder follows its existing final-step path. This is notice-only:
+`restore-switch` remains a separate explicit command, and the helper does not modify the
+switch.
+
+The firewall rule is generated at boot by `debug_mode_manager` from the persistent switch;
+it is not a separate persistent ruleset to copy back. `/var` is outside EVFS and persists
+across EVFS flashes and E-Sys coding, so flashing factory firmware alone can leave debug SSH
+enabled.
+
+Offline verification on this branch: **133 tests passed, 1 optional password-crypt test
+skipped**, using the full PSdZData, all five stock SWFLs and the private E-Sys
+`resource.jar`. The new tests cover the GUI reminder for gated and non-gated EVFS profiles
+and the helper's final-step reminder text. No live vehicle test was performed.

@@ -281,6 +281,9 @@ still enabled. The helper's full restore wrapper has not yet been run end-to-end
 the underlying manual flow was reported successful on a second car. The integrated pipeline's
 live-verified SVK/CAFD result does not by itself prove the `/coding` filesystem layer.
 
+The restore success output ends with a reminder to restore the original `/var` switch after
+the HMI check and any fallback E-Sys work. The helper does not restore the switch itself.
+
 ### Charger, switch and recovery safeguards
 
 - **Voltage gate.** Before an EVFS erase, `unlock` and the manual `restore` command read DME
@@ -292,7 +295,9 @@ live-verified SVK/CAFD result does not by itself prove the `/coding` filesystem 
   private JSON snapshot. The snapshot is tied to the VIN hash. On a rerun where the live
   switch is already `04 86`, the GUI/core reuses a VIN-matched snapshot from
   `switch_backup_dir`; conflicting snapshots or no match require an explicit
-  `--switch-backup`.
+  `--switch-backup`. Restoring the switch and rebooting is the final step to turn debug SSH
+  off. A full E-Sys flash or stock-EVFS reflash does **not** undo it: `/var` persists, so the
+  debug firewall/SSH behaviour can remain after E-Sys has restored all flash partitions.
 - **Recovery cleanup.** The integrated flash path already calls upstream's
   `restore_flash_mode()` before every reset and audits `100A`/`100E`. A separate `cleanup`
   command remains for interrupted runs or residual modes; it clears flash preconditions and
@@ -462,6 +467,7 @@ python entrynav1_coding_backup_restore.py restore `
 python entrynav1_ssh_unlock.py cleanup --gateway 169.254.96.86
 
 # final step, after complete coding restore and any fallback E-Sys work
+# (the helper prints this reminder; it does not restore the switch itself)
 python entrynav1_ssh_unlock.py restore-switch `
     --ssh-ip <HU-IP> --switch-backup .\backups\switch\<snapshot>.json --reboot
 

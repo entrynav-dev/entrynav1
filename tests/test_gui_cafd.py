@@ -34,6 +34,16 @@ class GuiCafdTest(unittest.TestCase):
         self.assertFalse(gui.svk_has_cafd({"entries": [(0x08, 0x2465, (130, 26, 1))]}))
         self.assertFalse(gui.svk_has_cafd({}))
 
+    def test_pipeline_follow_up_always_reminds_to_restore_switch(self):
+        gated = gui.pipeline_follow_up("130_026_001")
+        self.assertIn("complete NCD/CPS + /coding backup", gated)
+        for version in ("130_026_001", "130_016_001", None):
+            note = gui.pipeline_follow_up(version)
+            self.assertIn("restore-switch", note)
+            self.assertIn("E-Sys or a full flash does not undo the debug switch", note)
+        self.assertNotIn("complete NCD/CPS + /coding backup",
+                         gui.pipeline_follow_up("130_016_001"))
+
     def test_no_cafd_warns_unchecks_once_and_can_reenable(self):
         app = self.make_app()
         without_cafd = {"entries": [(0x08, 0x2465, (130, 26, 1))]}

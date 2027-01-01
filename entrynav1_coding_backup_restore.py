@@ -56,6 +56,11 @@ CODING_FILES: dict[int, str] = {
     0x3005: "APIX_CID",
 }
 F101_LABEL = "F101 (0x22 F1 01)"
+FINAL_STEP_REMINDER = (
+    "FINAL STEP: after the HMI check and any fallback E-Sys work, restore the original /var switch:",
+    "  entrynav1_ssh_unlock.py restore-switch --ssh-ip <HU-IP> --switch-backup <snapshot> --reboot",
+    "An E-Sys/full flash does not undo the debug switch or restore the original SSH/firewall state.",
+)
 
 
 def log(message: str) -> None:
@@ -404,6 +409,8 @@ def cmd_restore(args: argparse.Namespace) -> int:
     if ok:
         log("RESTORE OK: CAFD, NCD/CPS and /coding verified; HMI active")
         log("Check the display for the full iDrive menu (Telefon, Navigation, Kontakte, ConnectedDrive).")
+        for line in FINAL_STEP_REMINDER:
+            log(line)
         return 0
     log("RESTORE INCOMPLETE: inspect the checks above; do not flash again.")
     return 1
