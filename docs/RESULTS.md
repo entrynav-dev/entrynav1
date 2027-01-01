@@ -416,3 +416,18 @@ Programmatic layout verification after this change:
 
 No vehicle-facing code changed. Offline suite: **141 tests passed, 1 optional password-crypt
 test skipped**.
+
+## Larger primary buttons (fork branch, 2027-01-01)
+
+The Connect and Unlock buttons were considered hard to hit in the macOS build. The button
+itself was already on-screen and correctly hit-tested; the target was simply the default
+flat `ttk.Button` (about 229×32 px in the safety-only build, smaller under the clam theme).
+Both primary actions now use a larger bold
+`Primary.TButton` style based on the platform default font with extra padding. Measured size
+is about **271×46 px for Connect** and **241×46 px for Unlock** on the combined Mac theme
+branch; under the safety-only branch's Aqua theme the same style measures 305×52 and
+275×52 px. Pointer hit-testing at 1200×890, 1200×800 and 1000×740 still returns the button,
+both remain fully visible, and the fixed log stays 96 px high.
+
+This does not change the vehicle workflow. Offline suite: **141 tests passed, 1 optional
+password-crypt test skipped**.

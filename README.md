@@ -103,6 +103,10 @@ On shorter windows, sections 1–3 scroll vertically while the patch/status sect
 reminder and log stay fixed. This prevents a long backup-status message from squeezing the
 log down to an unusable height.
 
+The **Connect & read HU** and **Patch SWFL and unlock SSH** buttons use the platform default
+font in bold with extra padding, making them easier to hit on macOS and other high-density
+displays.
+
 0. **Prerequisite:** update the HU to the **latest I-Step** with the latest matching **PSdZData**
    first. This tool is only used after that update, on a HU whose software is already up to date.
 1. **Select a source folder:**
