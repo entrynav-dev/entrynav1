@@ -218,6 +218,10 @@ python ssh_exploiter.py --psdzdata C:\Data\psdzdata
 python ssh_exploiter.py --psdzdata C:\Data\psdzdata --ini entrynav1.ini
 ```
 
+On macOS, the app applies an explicit light palette to its classic Tk labels/text
+and window background, matching the `clam` ttk theme. This keeps the content readable
+when macOS is in Dark Mode; the native dialogs follow the system appearance.
+
 Build its windowed EXE:
 
 ```powershell
