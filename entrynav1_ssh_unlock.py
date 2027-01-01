@@ -95,6 +95,10 @@ SWITCH_PATH = "/var/opt/firewall/switch"
 SWITCH_BYTES = b"\x04\x86"
 SWITCH_MD5 = hashlib.md5(SWITCH_BYTES).hexdigest()
 RSA_READ_CHUNK = 2
+IGNITION_CHARGER_REMINDER = (
+    "IGNITION ON and CHARGER CONNECTED are required before reading or flashing. "
+    "This cannot be detected automatically; confirm the ignition is on."
+)
 
 
 def say(msg=""):
@@ -1015,6 +1019,7 @@ def cmd_unlock(args):
             validate_l3_key(args.l3_key)
             require_complete_coding_backup(args, info, profile)
             require_charger_voltage(c, args)
+            say(IGNITION_CHARGER_REMINDER)
             if not args.yes:
                 say("This will erase and reflash the EVFS of the connected HU, then create a temporary")
                 say("root window. Type UNLOCK to continue (run with --yes for non-interactive).")
@@ -1210,6 +1215,7 @@ def cmd_restore(args):
         if not getattr(args, "allow_gateway_fallback", False):
             require_direct_transfer_ip(info)
         require_charger_voltage(c, args)
+        say(IGNITION_CHARGER_REMINDER)
         args.f15a = resolve_f15a(getattr(args, "f15a", None), info)
         args.vin = info.get("vin")
         if not args.yes and input("Type RESTORE to reflash the stock EVFS> ").strip() != "RESTORE":

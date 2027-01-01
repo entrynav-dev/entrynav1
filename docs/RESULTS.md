@@ -372,3 +372,22 @@ Offline verification on this branch: **138 tests passed, 1 optional password-cry
 skipped**, using the full PSdZData, all five stock SWFLs and the private E-Sys
 `resource.jar`. The new tests cover the GUI reminder for gated and non-gated EVFS profiles
 and the helper's final-step reminder text. No live vehicle test was performed.
+
+## Ignition-on reminder (fork branch, 2027-01-01)
+
+The GUI now labels both the "Connect to vehicle and read HU" and "Patch and unlock"
+sections as requiring ignition ON (and the charger connected for patch/unlock). The
+pre-flash confirmation repeats that ignition is ON and the charger is connected and states
+that the app cannot detect ignition state. Both CLI confirmation paths (`unlock` and
+`restore`) print the same reminder before the erase; it is printed even when `--yes`
+suppresses the prompt.
+
+This is an operator reminder, not a new electrical check. The two-reading DME voltage gate
+still verifies charger voltage before erase, and the existing block on the GUI's additional
+backup/coding gates is unchanged. There is no separate ignition-state DID check in this
+change.
+
+Offline verification on this branch: **141 tests passed, 1 optional password-crypt test
+skipped**, using the full PSdZData, all five stock SWFLs and the private E-Sys
+`resource.jar`. The new tests cover the GUI confirmation reminder, the CLI unlock reminder
+and the shared reminder text. No live vehicle test was performed.

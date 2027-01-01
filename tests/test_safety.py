@@ -258,6 +258,11 @@ class ToolImportTests(unittest.TestCase):
         self.assertIn("--switch-backup", reminder)
         self.assertIn("E-Sys/full flash does not undo the debug switch", reminder)
 
+    def test_ignition_and_charger_reminder_names_the_limitation(self):
+        self.assertIn("IGNITION ON", core.IGNITION_CHARGER_REMINDER)
+        self.assertIn("CHARGER CONNECTED", core.IGNITION_CHARGER_REMINDER)
+        self.assertIn("cannot be detected automatically", core.IGNITION_CHARGER_REMINDER)
+
     def test_all_commands_are_registered(self):
         for command in ("build", "preflight", "unlock", "root-window",
                         "restore", "restore-switch", "cleanup"):

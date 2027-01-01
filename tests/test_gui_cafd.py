@@ -44,6 +44,13 @@ class GuiCafdTest(unittest.TestCase):
         self.assertNotIn("complete NCD/CPS + /coding backup",
                          gui.pipeline_follow_up("130_016_001"))
 
+    def test_unlock_confirmation_reminds_ignition_and_charger(self):
+        text = gui.unlock_confirmation_text("DES crypt")
+        self.assertIn("IGNITION ON", text)
+        self.assertIn("CHARGER CONNECTED", text)
+        self.assertIn("cannot be detected automatically", text)
+        self.assertIn("DES crypt", text)
+
     def test_no_cafd_warns_unchecks_once_and_can_reenable(self):
         app = self.make_app()
         without_cafd = {"entries": [(0x08, 0x2465, (130, 26, 1))]}

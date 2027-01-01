@@ -133,6 +133,12 @@ class UnlockCodingFlowTest(unittest.TestCase):
         self.assertLess(events.index("backup_gate"), events.index("flash-patch"))
         self.assertLess(events.index("voltage"), events.index("flash-patch"))
 
+    def test_cli_prints_ignition_and_charger_reminder_before_flash(self):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            rc, _args, _events = self.run_flow(True)
+        self.assertEqual(rc, 0)
+        self.assertIn("IGNITION ON and CHARGER CONNECTED", out.getvalue())
+
     def test_unchecked_still_backs_up_but_reports_svk_mismatch(self):
         rc, args, events = self.run_flow(False, final_entries=NO_CAFD)
         self.assertEqual(rc, 8)

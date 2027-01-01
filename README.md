@@ -94,6 +94,11 @@ Two version-specific details:
 
 **`ssh_exploiter.py`** is the only GUI in this repository:
 
+> **Ignition on + charger connected.** Reading the HU requires the ignition to be ON, and
+> the full unlock requires it to remain ON with a charger connected. The section headings
+> and pre-flash confirmation in the app repeat this reminder. The app cannot detect
+> ignition state, so confirm it yourself before connecting and before flashing.
+
 0. **Prerequisite:** update the HU to the **latest I-Step** with the latest matching **PSdZData**
    first. This tool is only used after that update, on a HU whose software is already up to date.
 1. **Select a source folder:**
@@ -287,6 +292,10 @@ the HMI check and any fallback E-Sys work. The helper does not restore the switc
 
 ### Charger, switch and recovery safeguards
 
+- **Ignition reminder.** The GUI's read and patch section headings and its pre-flash
+  confirmation, plus both CLI confirmation paths, state that ignition must be ON and the
+  charger connected. This is a reminder only: the app cannot detect ignition state, and the
+  voltage reading remains the actual charger check before erase.
 - **Voltage gate.** Before an EVFS erase, `unlock` and the manual `restore` command read DME
   PID `0x42` twice, two seconds apart. The lower reading must be at least `13.0 V`
   (`[safety] min_voltage`). Failure to read or a low reading stops before erase.
