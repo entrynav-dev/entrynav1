@@ -157,6 +157,32 @@ class DirectTransferTest(unittest.TestCase):
         self.assertIsNone(core.direct_transfer_ip({"ip": "0.0.0.0"}))
         self.assertEqual(core.direct_transfer_ip({"ip": "169.254.1.2"}), "169.254.1.2")
 
+    def test_slow_flash_mode_forces_gateway_even_with_valid_ip(self):
+        gateway = FakeGateway()
+        args = make_args()
+        args.flash_mode = "slow"
+        with mock.patch.object(core, "activate_direct_hsfz") as activate, \
+             mock.patch.object(core, "run_flash", return_value=7) as run:
+            result = core.run_flash_with_direct_transfer(
+                {"ip": "169.254.1.2"}, args, gateway, b"img", {"version": "x"})
+        self.assertEqual(result, 7)
+        activate.assert_not_called()
+        self.assertIs(run.call_args.args[0], gateway)
+
+    def test_flash_mode_resolution_and_legacy_alias(self):
+        self.assertEqual(core.flash_mode_from_args(make_args()), "fast")
+        args = make_args()
+        args.flash_mode = "slow"
+        self.assertEqual(core.flash_mode_from_args(args), "slow")
+        args = make_args()
+        args.flash_mode = "fast"
+        args.allow_gateway_fallback = True
+        self.assertEqual(core.flash_mode_from_args(args), "slow")
+        args = make_args()
+        args.flash_mode = "turbo"
+        with self.assertRaises(core.ProtocolError):
+            core.flash_mode_from_args(args)
+
     def test_finish_after_reset_sends_rc_sdb_then_rc_aam(self):
         seen = []
 

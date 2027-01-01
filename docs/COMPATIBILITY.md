@@ -14,11 +14,13 @@ The current support gate, in code, requires:
   - `130_016_001` — offline-built and hash-verified only, not flashed on hardware;
   - `130_026_001` — the bench-verified path.
 
-The flash path also requires a nonzero HU IPv4 address from DID `172A` so the bench-validated
-direct transfer can run. If the HU reports `0.0.0.0`, the GUI shows NOT READY and unlock/restore
+The GUI offers **Slow flash** (legacy gateway path, ~21 minutes) and **Fast flash
+(experimental)** (direct HU path). This fork preselects Fast; upstream v1.7.3 defaults the
+GUI to Slow. Fast requires a nonzero HU IPv4 address from DID `172A`.
+If the HU reports `0.0.0.0` while Fast is selected, the GUI shows NOT READY and unlock/restore
 refuse before any EVFS erase or write. Configure DHCP/ICS (or a DHCP server) on the ENET
-adapter and reconnect. The legacy gateway fallback is only an explicit CLI opt-in
-(`--allow-gateway-fallback`) and is not the validated path.
+adapter, reconnect, or choose Slow flash. CLI: `--flash-mode slow|fast` (default fast);
+`--allow-gateway-fallback` is a deprecated alias for slow.
 
 The EVFS SWFL must match the SHA-256 of the stock image in the selected PSdZData; the
 per-car F15A is read from F101. Any other BTLD/EVFS version is rejected **before** erasing

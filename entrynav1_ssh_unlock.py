@@ -358,8 +358,8 @@ def preflight_client(client, args, require_supported=True):
     if require_supported and not info["supported"]:
         raise EvfsPatchError(info["support_message"])
     if direct_transfer_ip(info) is None:
-        say("WARNING: HU IP is 0.0.0.0, so direct-HU transfer is unavailable. "
-            "Configure DHCP/ICS on the ENET adapter and reconnect; unlock will refuse to start.")
+        say("WARNING: HU IP is 0.0.0.0, so fast direct flash is unavailable. "
+            "Choose Slow flash or configure DHCP/ICS on the ENET adapter and reconnect.")
     return info
 
 
@@ -580,24 +580,19 @@ def finish_direct_transfer_after_reset(ip, args, log=say):
 
 
 def run_flash_with_direct_transfer(info, args, gateway_client, image, profile, known_good=True):
-    """Flash via the direct HU listener; fail closed unless legacy fallback is opted in."""
-    allow_gateway = bool(getattr(args, "allow_gateway_fallback", False))
+    """Flash via the selected mode: slow=gateway; fast=direct HU listener (experimental)."""
+    if flash_mode_from_args(args) == "slow":
+        say("Using SLOW gateway flash (legacy path, about 21 minutes)...")
+        return run_flash(gateway_client, image, args, profile, known_good=known_good)
     ip = direct_transfer_ip(info)
     if ip is None:
-        if allow_gateway:
-            say("WARNING: HU IP is 0.0.0.0; using the explicitly enabled legacy gateway fallback")
-            return run_flash(gateway_client, image, args, profile, known_good=known_good)
         require_direct_transfer_ip(info)
     direct = activate_direct_hsfz(info, args, gateway_client)
     if direct is None:
-        if allow_gateway:
-            say("WARNING: direct HU transfer unavailable; using the explicitly enabled legacy gateway fallback")
-            return run_flash(gateway_client, image, args, profile, known_good=known_good)
         raise ProtocolError(
             "Could not activate the direct HU transfer. No EVFS erase or write was started. "
             "Check the HU address/DHCP and retry; power-cycle the HU if it was left in "
-            "programming mode. The unverified gateway fallback is available only with "
-            "--allow-gateway-fallback.")
+            "programming mode. Select Slow flash if you explicitly want the legacy gateway path.")
     try:
         result = run_flash(direct, image, args, profile, known_good=known_good, keepalive=True)
     finally:
@@ -624,9 +619,20 @@ def require_direct_transfer_ip(info):
         raise ProtocolError(
             "HU reports no IP address (DID 172A = 0.0.0.0). Direct-HU transfer is required, "
             "so no EVFS erase or write was started. Enable DHCP/ICS or a DHCP server on the "
-            "ENET adapter, reconnect, confirm a nonzero HU IP, and retry. "
-            "(Advanced: --allow-gateway-fallback explicitly selects the old gateway path.)")
+            "ENET adapter, reconnect, confirm a nonzero HU IP, and retry. Alternatively "
+            "select Slow flash (CLI: --flash-mode slow) for the legacy gateway path.")
     return ip
+
+
+def flash_mode_from_args(args):
+    """Return 'slow' (gateway) or 'fast' (direct); legacy fallback flag means slow."""
+    if getattr(args, "allow_gateway_fallback", False):
+        return "slow"
+    mode = getattr(args, "flash_mode", None) or "fast"
+    mode = str(mode).lower()
+    if mode not in ("slow", "fast"):
+        raise ProtocolError("flash mode must be 'slow' or 'fast' (got %r)" % mode)
+    return mode
 
 
 def wait_for_ssh_window(gateway, tester, timeout, label="SSH window"):
@@ -1001,7 +1007,7 @@ def cmd_unlock(args):
             ip = info["ip"]
             if args.preflight:
                 return 0
-            if not getattr(args, "allow_gateway_fallback", False):
+            if flash_mode_from_args(args) == "fast":
                 require_direct_transfer_ip(info)
             if info["ssh_open"] and not confirm_continue_when_ssh_open(args, ip):
                 args._pipeline_status = "ssh_open_declined"
@@ -1212,7 +1218,7 @@ def cmd_restore(args):
         if info["evfs_version"] and info["evfs_version"] != profile["version"]:
             say("WARNING: HU reports EVFS %s but supplied stock SWFL is %s"
                 % (info["evfs_version"], profile["version"]))
-        if not getattr(args, "allow_gateway_fallback", False):
+        if flash_mode_from_args(args) == "fast":
             require_direct_transfer_ip(info)
         require_charger_voltage(c, args)
         say(IGNITION_CHARGER_REMINDER)
@@ -1301,9 +1307,11 @@ def add_ssh_args(p, need_flash=True):
                         "SWFL restore and verify the full SVK")
     p.add_argument("--force-reflash", action="store_true",
                    help="continue without the SSH-already-open confirmation prompt")
+    p.add_argument("--flash-mode", choices=("slow", "fast"), default="fast",
+                   help="slow = legacy gateway flash (~21 minutes); fast = direct HU listener "
+                        "(experimental, requires a nonzero HU IP)")
     p.add_argument("--allow-gateway-fallback", action="store_true",
-                   help="ADVANCED/UNSAFE: allow the legacy ~21-minute gateway flash path when "
-                        "the direct HU IP path is unavailable (not the validated path)")
+                   help="deprecated alias for --flash-mode slow")
     p.add_argument("--coding-backup", type=pathlib.Path,
                    help="verified complete NCD/CPS + /coding backup required before a "
                         "130_026_001 unlock (backup directory or its entrynav_original_*.json)")

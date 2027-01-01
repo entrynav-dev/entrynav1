@@ -233,17 +233,20 @@ SSH Exploiter now performs that sequence around the existing flash flow. `RC_APM
 used to enable the direct listener; after reset the app performs the two post-reset
 routines so the normal SSH-window handling can continue.
 
-**v1.7.2 fail-closed guard:** direct transfer requires a nonzero IPv4 address from DID
-`172A`. If it is `0.0.0.0`, unlock and restore refuse before any EVFS erase/write; the GUI
-shows NOT READY. If activation or the listener does not become available after a valid IP,
-the flash is also refused before erase. The original ~21-minute gateway path is available
-only with explicit `--allow-gateway-fallback`, not as a silent fallback. Issue #4 reached the
-old gateway path with `HU IP: 0.0.0.0` and ended in a `debug_mode_manager` Signal-7 boot loop.
+**Flash mode selector (v1.7.3):** the GUI offers Slow flash and Fast flash (experimental).
+This fork preselects Fast; upstream v1.7.3 defaults the GUI to Slow. Slow flash forces the
+original ~21-minute gateway flash path and needs no HU IP. Fast flash uses the direct
+listener and requires a nonzero IPv4 address from DID `172A`; if it is `0.0.0.0`, the GUI
+shows NOT READY and unlock/restore refuse before any EVFS erase/write. If Fast activation or
+the listener fails after a valid IP, the flash is also refused before erase. The CLI
+defaults to fast; `--flash-mode slow` selects the gateway path
+and `--allow-gateway-fallback` is a deprecated alias. Issue #4 reached the old gateway path
+with `HU IP: 0.0.0.0` and ended in a `debug_mode_manager` Signal-7 boot loop.
 
 TesterPresent is required on the direct link: E-Sys sends `3E 80` to target `0xDF` about
 every 2 s throughout the direct transfer. Without it the HU dropped our connection after
 256 blocks (~16.8 MB, 11.4 s). With `flash_segment(..., keepalive=True)` sending it every
-2 s, the full 30.2 MB stream took **28.5 s / 462 blocks** (E-Sys took ~27.9 s). The opt-in
+2 s, the full 30.2 MB stream took **28.5 s / 462 blocks** (E-Sys took ~27.9 s). The slow
 gateway flash path does not enable this keepalive.
 
 ## Root-window debug-manager restore without a readback

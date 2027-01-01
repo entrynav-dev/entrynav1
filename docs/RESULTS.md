@@ -447,3 +447,39 @@ non-130.026.001 status text were also simplified so the GUI does not require the
 about upstream internals. Developer documentation still describes the protocol details.
 
 Offline suite: **142 tests passed, 1 optional password-crypt test skipped**.
+
+## v1.7.3 — flash-mode selector (2027-01-01)
+
+The GUI now offers two radio buttons: **Slow flash** and **Fast flash (experimental)**.
+Upstream defaults the GUI to Slow; this fork preselects Fast and keeps Slow as an explicit
+choice. Slow forces the legacy ~21-minute gateway flash path and needs no HU IP; Fast uses
+the direct listener and requires a nonzero IP. With Fast selected and HU IP `0.0.0.0`, the
+GUI shows NOT READY and disables unlock; switching to Slow enables it. The CLI exposes
+`--flash-mode slow|fast` (default fast); the earlier `--allow-gateway-fallback` is a
+deprecated alias for slow.
+
+Validation: 75 tests pass (including forced-slow, mode-switch and no-IP UI tests); a
+real-Tk smoke confirmed the radio states, and a complete live fast-mode pipeline rerun after
+this change returned `0` with the 24-entry SVK identical to the initial snapshot and final
+`100A`/`100E` modes both 0. The slow gateway path was exercised only through unit/mocked
+state checks in this round, not as a new 21-minute live run. The README preview was
+regenerated to show both flash-mode buttons.
+
+## v1.7.3 integration in the safety fork (2027-01-01)
+
+The safety branch merged upstream `32c540d` (v1.7.3) on top of its v1.7.2-based work. The
+flash-mode selector is available in the fork, but the fork deliberately preselects **Fast
+flash** in the GUI; upstream v1.7.3 defaults the GUI to Slow. Fast keeps the v1.7.2
+fail-closed nonzero-IP requirement. Slow is available only when explicitly selected and
+does not require an HU IP. The CLI default remains `fast`; `--allow-gateway-fallback`
+remains a deprecated alias for slow mode.
+
+The complete-backup gate for `130.026.001`, voltage/L3 gates, switch snapshot/restore and
+final-step reminder continue to apply in both modes. The real-Tk smoke test confirmed the
+Fast default, Fast blocked with `0.0.0.0`, Slow available with `0.0.0.0`, the backup gate
+remaining active, and the fixed log/action layout after the new flash-mode row was added.
+
+Offline verification on this branch: **146 tests passed, 1 optional password-crypt test
+skipped**, using the full PSdZData, all five stock SWFLs and the private E-Sys
+`resource.jar`. Upstream reports a live fast-mode pipeline rerun after the v1.7.3 selector
+change; this fork's combined workflow has not been run on a vehicle.
