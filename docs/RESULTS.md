@@ -431,3 +431,15 @@ both remain fully visible, and the fixed log stays 96 px high.
 
 This does not change the vehicle workflow. Offline suite: **141 tests passed, 1 optional
 password-crypt test skipped**.
+
+## Clearer backup note (fork branch, 2027-01-01)
+
+The action section's note previously said the complete backup "is separate from the upstream
+pipeline's UDS coding restore", which did not explain what either path actually covers. It now
+reads:
+
+> 130.026.001 requires a verified complete NCD/CPS + /coding backup before unlock. The upstream
+> pipeline restores the UDS coding blocks and SVK, but not the six files under /coding.
+
+This matches the README and the helper's description. Offline suite: **142 tests passed, 1
+optional password-crypt test skipped**.

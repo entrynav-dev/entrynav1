@@ -51,6 +51,11 @@ class GuiCafdTest(unittest.TestCase):
         self.assertIn("cannot be detected automatically", text)
         self.assertIn("DES crypt", text)
 
+    def test_complete_backup_note_explains_what_the_pipeline_does_not_cover(self):
+        self.assertIn("six files under /coding", gui.COMPLETE_BACKUP_NOTE)
+        self.assertIn("restores the UDS coding blocks and SVK", gui.COMPLETE_BACKUP_NOTE)
+        self.assertNotIn("separate from", gui.COMPLETE_BACKUP_NOTE)
+
     def test_no_cafd_warns_unchecks_once_and_can_reenable(self):
         app = self.make_app()
         without_cafd = {"entries": [(0x08, 0x2465, (130, 26, 1))]}
