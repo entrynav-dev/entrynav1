@@ -77,6 +77,43 @@ and asks for an explicit `--f15a`; it never falls back to another car's captured
 The old E-Sys-trace value is therefore no longer a default. An explicit `--f15a` remains
 available for a recovery case where the F101 response lacks the long fingerprint.
 
+## Fork safety gates and complete coding backup
+
+The v1.7.1 integrated pipeline now calls `restore_flash_mode()` before every reset and on
+failure, audits `100A` flash/transport mode and `100E` operating mode after coding restore,
+and compares the final F101 SVK multiset with the initial snapshot. The fork does not replace
+those checks.
+
+Before any EVFS erase, this fork additionally performs:
+
+1. **L3 self-test.** The supplied key signs a fixed seed and must match the captured BTLD
+   `00001ABA` signature. A wrong key stops before authentication or erase.
+2. **Complete coding-backup gate for `130.026.001`.** The backup directory must pass the
+   SHA-256 manifest, expected BTLD/CAFD/SWFL pre-flash baseline, no-`TYPE_46`, raw F101/F15A,
+   recorded NCD signature state, stock SWFL hash and target-VIN checks. The command-line
+   override is `--skip-coding-backup-check` and is intended only for controlled bench runs.
+3. **Charger voltage.** DME PID `0x42` (`12 01 42` → `41 42`) is read twice, two seconds
+   apart; the lower reading must be at least `13.0 V`. Read failure or low voltage fails
+   closed. `--skip-voltage-check` is the explicit bench override. The manual `restore`
+   command performs the same key and voltage checks.
+
+The complete backup (`entrynav1_coding_backup_restore.py` using
+`entrynav1_ncd_coding.py`) stores NCD groups `0x3000–0x3007`, CPS `0x37FE`, six reconstructed
+`/coding` files, raw F101/F15A, metadata and a manifest with private `0700`/`0600`
+permissions. It validates the existing NCD signature with the private coding keys before
+save and restore. Restore writes NCD/CPS, uploads `/coding`, and verifies F101, NCD
+signature, CPS, `/coding` bytes and `HMI.service`. This path is limited to `130.026.001`
+and its wrapper has not been run end-to-end on a vehicle.
+
+The upstream integrated pipeline's default GUI coding restore writes the UDS coding blocks
+(including the raw NCD signature) and verifies `31 01 0F 01` commit status, `37FE` readback,
+block readback and final SVK. Upstream reports that this live-restored CAFD and returned
+the final 24-entry SVK to the initial snapshot. It does not upload the six `/coding` files,
+which remains the purpose of the complete helper.
+
+The separate `cleanup` command is recovery-only. It uses `restore_flash_mode()` plus
+`ensure_all_modes_normal()` with readback and does not run automatically during the pipeline.
+
 ## The switch and debug mode
 
 `check_debug_mode()` reads two bytes from `/var/opt/firewall/switch` as big-endian `v`.
@@ -104,6 +141,14 @@ The file is 2 bytes, mode 0644 root:root. `stat`/live output:
 `/var` is a separate ext4 partition from EVFS and is persistent across reboot and E-Sys
 coding.
 
+The fork captures the original switch in the first root window before the root script writes
+`04 86`. The original may be the known field value `02 1D`, another value, or an absent file;
+the tool records exact bytes and mode or an explicit absent marker. Snapshots are private
+unique JSON files with the VIN hash. When a rerun finds a live `04 86`, it looks for a
+VIN-matched original snapshot; ambiguous different originals require an explicit
+`--switch-backup` file. `restore-switch` is the final unwind step after coding and any SVK
+work.
+
 ## FIS
 
 EVFS contains `etc/fis/db/00003A.xml` with a FIS record for
@@ -130,6 +175,12 @@ set, not a version upgrade. Before and after it:
 Target used in that trace: PSdZData `F020_26_07_530_V_004_000_000`, I-Step F020-26-07-530;
 PSdZ job library 005.063.003. Later coding restored the CAFD record
 `CAFD_00000DED_003_015_041` and SVK 24 entries.
+
+On 2026-12-31 upstream reported the integrated pipeline live-restored the stock
+`SWFL_00002465`, restored the coding blocks, and returned the final 24-entry SVK identical to
+the CAFD-complete start state. For the normal successful `130.026.001` pipeline, E-Sys is
+therefore a fallback rather than a required SVK-repair step. It remains necessary when that
+final SVK/coding comparison fails and for original-factory or downgrade work.
 
 ## HMI/display compatibility context
 
@@ -198,3 +249,7 @@ It then reads the full debug-manager MD5 and accepts only the profile's original
 downloads the unreadable patched file. Bench validation: full flow reached
 `ENTRYNAV1_ROOT_WINDOW_OK`, `ENTRYNAV1_DM_AFTER=4bf630dede9ac52c48c01191f41ec398`,
 normal boot and `FINAL: SSH OK`.
+
+The fork adds a read-only switch capture immediately before this root script is allowed to
+run. The script writes `04 86` only after the original state has been saved locally; if the
+capture or snapshot save fails, no remote page or switch write is performed.

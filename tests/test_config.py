@@ -102,6 +102,42 @@ class ConfigTest(unittest.TestCase):
             with self.assertRaises(ConfigError):
                 cfg.key_for("00001ABA", "L3")
 
+    def test_safety_and_complete_coding_backup_settings(self):
+        text = "\n".join([
+            "[safety]",
+            "min_voltage = 12.7",
+            "cleanup_wait = 180",
+            "switch_backup_dir = private/switches",
+            "[coding]",
+            "keys = private/coding_keys.json",
+            "backup_dir = private/coding-backups",
+        ])
+        with tempfile.TemporaryDirectory() as td:
+            path = pathlib.Path(td) / "entrynav1.ini"
+            path.write_text(text, encoding="utf-8")
+            cfg = read_config(path)
+        self.assertEqual(cfg.min_voltage, 12.7)
+        self.assertEqual(cfg.cleanup_wait, 180.0)
+        self.assertEqual(cfg.switch_backup_dir,
+                         pathlib.Path(td) / "private" / "switches")
+        self.assertEqual(cfg.coding_keys,
+                         pathlib.Path(td) / "private" / "coding_keys.json")
+        self.assertEqual(cfg.coding_backup_dir,
+                         pathlib.Path(td) / "private" / "coding-backups")
+
+    def test_safety_defaults(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = pathlib.Path(td) / "entrynav1.ini"
+            path.write_text("[ssh]\npassword =\n", encoding="utf-8")
+            cfg = read_config(path)
+        self.assertEqual(cfg.min_voltage, 13.0)
+        self.assertEqual(cfg.cleanup_wait, 240.0)
+        self.assertEqual(cfg.switch_backup_dir,
+                         pathlib.Path(td) / "backups" / "switch")
+        self.assertEqual(cfg.coding_backup_dir,
+                         pathlib.Path(td) / "backups")
+        self.assertIsNone(cfg.coding_keys)
+
 
 if __name__ == "__main__":
     unittest.main()

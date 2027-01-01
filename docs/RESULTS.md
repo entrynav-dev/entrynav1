@@ -290,3 +290,42 @@ CAFD was already present; NCD coding did not add the SVK CAFD record.
 
 Hardened restore_coding to require the commit's 00 status byte and to read 37FE back and
 compare it with the saved timestamp. Added a regression test; full suite now 54 tests.
+
+## Flash-safety rebase onto v1.7.1 (fork branch, 2027-01-01)
+
+The safety branch was rebuilt from upstream `2888ffc` (v1.7.1) rather than merged from
+the older F15A-only base. The upstream integrated pipeline remains authoritative:
+
+- automatic stock `SWFL_00002465` restore after the debug stage;
+- default CAFD coding restore with the no-CAFD guard;
+- direct-HU fast transfer and gateway fallback;
+- safe 4 KiB original-page root-window restore;
+- pre-reset flash-mode restoration and post-coding `100A`/`100E` mode audit;
+- final full SVK comparison against the initial snapshot (exit code 8 on mismatch).
+
+The offline tests were adapted to the new pipeline while keeping all of those behaviours.
+This fork adds only the guards around it:
+
+- for `130.026.001`, a verified complete NCD/CPS + `/coding` backup for the connected VIN is
+  required before erase (GUI unlock button disabled otherwise; CLI `--coding-backup`);
+- L3 key self-test and two DME-voltage readings (`13.0 V` default) before flash;
+- private capture of the original `/var/opt/firewall/switch` in the new page-based root
+  window, before `04 86` is written; VIN-matched snapshot reuse for an SSH-open rerun and
+  explicit `restore-switch` for the final unwind;
+- a recovery-only `cleanup` command. The old automatic post-reset cleanup is intentionally
+  not called because upstream now clears flash preconditions before every reset and audits
+  both mode fields at the end.
+
+The upstream raw coding backup/restore remains unchanged and is made automatically. It writes
+the UDS coding blocks and verifies SVK, not the six reconstructed files under `/coding`. The
+complete helper under `entrynav1_ncd_coding.py` / `entrynav1_coding_backup_restore.py` remains
+available for that filesystem layer and for private-key NCD signature validation. It is
+currently limited to the `130.026.001` baseline; its restore wrapper has not been run
+end-to-end on a vehicle.
+
+Offline verification on this branch: **131 tests passed, 1 optional password-crypt test
+skipped**, using the full PSdZData, all five stock SWFLs and the private E-Sys
+`resource.jar`. The Tk app was smoke-tested for the new unlock gate: unlock was disabled with
+no complete backup, then a synthetic complete backup for the matching VIN was created,
+selected and verified, enabling unlock; the upstream coding-restore checkbox remained
+checked by default. No live vehicle test was performed.

@@ -71,12 +71,36 @@ class GuiCafdTest(unittest.TestCase):
         app.ready_var = Var("")
         for name in ("ready_label", "unlock_btn", "connect_btn", "report_btn", "browse_btn",
                      "restore_coding_chk", "swfl_btn", "esys_entry", "esys_btn", "scan_btn",
-                     "choose_ini_btn", "clear_ini_btn", "psdz_entry"):
+                     "choose_ini_btn", "clear_ini_btn", "psdz_entry", "backup_btn"):
             setattr(app, name, mock.MagicMock())
         app._update_ready()
         self.assertIn("already open", app.ready_var.get())
         app.unlock_btn.configure.assert_called_with(state="normal")
         app.restore_coding_chk.configure.assert_called_with(state="disabled")
+
+    def test_complete_backup_gate_blocks_until_verified(self):
+        app = self.make_app(cafd_available=True)
+        app.busy = False
+        app.scan = {"mode": "psdzdata"}
+        app.cfg = object()
+        app.coding_backup_path = None
+        app.coding_backup_var = Var("")
+        app.coding_backup_label = mock.MagicMock()
+        app.result = {
+            "success": True, "match_error": None, "password_verified": True,
+            "evfs_ver": "130_026_001", "info": {"ssh_open": False},
+        }
+        app.ready_var = Var("")
+        for name in ("ready_label", "unlock_btn", "connect_btn", "report_btn", "browse_btn",
+                     "restore_coding_chk", "swfl_btn", "esys_entry", "esys_btn", "scan_btn",
+                     "choose_ini_btn", "clear_ini_btn", "psdz_entry", "backup_btn"):
+            setattr(app, name, mock.MagicMock())
+        app._update_ready()
+        self.assertIn("complete NCD/CPS + /coding backup", app.ready_var.get())
+        app.unlock_btn.configure.assert_called_with(state="disabled")
+        app.coding_backup_path = "/tmp/complete-coding-backup"
+        app._update_ready()
+        app.unlock_btn.configure.assert_called_with(state="normal")
 
 
 if __name__ == "__main__":

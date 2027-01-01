@@ -1,5 +1,7 @@
 # local build output / firmware (never commit)
 work/
+backups/
+switch-backups/
 build/
 dist/
 *.spec

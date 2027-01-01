@@ -430,6 +430,26 @@ def identify_and_key(client, key_source, expect_btld=None, log=print):
     return btld_hex, key
 
 
+CAPTURED_SIGNATURE_SHA256 = "ae7fa79c8c5e2f6825ab3642011388999c4fc4b557d2bb21c99b63f9d9870766"
+
+
+def validate_l3_key(key_path, btld_hex="00001ABA", log=print):
+    """Validate the BTLD L3 key against the captured signature before any write."""
+    key = load_l3_key(key_path)
+    seed = bytes.fromhex("e7a8f7d3328e3be5")
+    response = security_response(seed, btld_hex, key)
+    digest = hashlib.sha256(response[6:]).hexdigest()
+    if digest != CAPTURED_SIGNATURE_SHA256:
+        raise ProtocolError(
+            "L3 key self-test FAILED: signature %s, expected %s"
+            % (digest, CAPTURED_SIGNATURE_SHA256)
+        )
+    source = ("inline key mapping" if isinstance(key_path, Mapping)
+              else pathlib.Path(key_path).name)
+    log("L3 key selftest OK: %s (%d-bit)" % (source, key["L3_N"].bit_length()))
+    return key
+
+
 def security_access(client, btld_hex, key, mode="coding", log=print, tester_id=TESTER_ID):
     if mode == "coding":
         seed_request = bytes.fromhex("27 01") + tester_id
@@ -563,6 +583,14 @@ def restore_flash_mode(client, log=print):
             log("  %s: %s" % (label, r.hex(" ")))
         except Exception as exc:
             log("  %s failed: %s" % (label, exc))
+
+
+def read_battery_voltage(client):
+    """Read DME PID 0x42 (battery voltage) without changing diagnostic sessions."""
+    response = client.request(0x12, bytes.fromhex("01 42"), bytes.fromhex("41 42"))
+    if len(response) < 4:
+        raise ProtocolError("short voltage response: %s" % response.hex(" "))
+    return int.from_bytes(response[2:4], "big") / 1000.0, response
 
 
 def enter_and_authenticate(client, key_path, args, prep_state, log=print):
