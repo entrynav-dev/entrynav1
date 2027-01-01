@@ -391,3 +391,28 @@ Offline verification on this branch: **141 tests passed, 1 optional password-cry
 skipped**, using the full PSdZData, all five stock SWFLs and the private E-Sys
 `resource.jar`. The new tests cover the GUI confirmation reminder, the CLI unlock reminder
 and the shared reminder text. No live vehicle test was performed.
+
+## Log panel collapse fix (fork branch, 2027-01-01)
+
+After connecting, the long "complete NCD/CPS + /coding backup required" messages caused the
+patch section to grow. On a shorter window Tk then squeezed the flexible log row: measuring
+the real widgets gave a **2 px-high log at 1200×800** and a **1×1 log at the 1000×740 minimum**.
+The 890 px display height on the development Mac also reduced the log from its requested
+height once both messages appeared.
+
+The GUI now keeps the patch/status section, log and status line fixed at the bottom. Sections
+1–3 (source, HU connection/inventory and version/keys) sit in a vertically scrollable canvas
+with a scrollbar. The canvas resizes its content width, updates its scroll region when labels
+grow or shrink, and supports Windows/macOS MouseWheel plus X11 Button-4/Button-5 scrolling over
+the upper pane. The log and its own scrollbar are outside that pane.
+
+Programmatic layout verification after this change:
+
+- at 1200×890, 1200×800 and 1000×740 the log is 96 px high and fully inside the window;
+- at all three sizes the patch action and its ready/backup status remain visible;
+- the upper canvas scrolls (content 545 px versus a 478/388/328 px viewport) while the action
+  and log positions stay fixed;
+- the same checks passed on the combined branch with the macOS light theme applied.
+
+No vehicle-facing code changed. Offline suite: **141 tests passed, 1 optional password-crypt
+test skipped**.
