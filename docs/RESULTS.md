@@ -329,3 +329,36 @@ skipped**, using the full PSdZData, all five stock SWFLs and the private E-Sys
 no complete backup, then a synthetic complete backup for the matching VIN was created,
 selected and verified, enabling unlock; the upstream coding-restore checkbox remained
 checked by default. No live vehicle test was performed.
+
+## Opt-in switch finalization after coding restore (fork branch, 2027-01-01)
+
+Added a final-step reminder to the SSH Exploiter unlock-success popup and to the complete
+coding helper's success output. The reminder applies to every EVFS profile and states that
+an E-Sys/full flash does not undo the debug switch or restore the original SSH/firewall
+state. The debug firewall rule is generated at boot by `debug_mode_manager` from the
+persistent `/var/opt/firewall/switch`; it is not a separate persistent ruleset to copy back.
+
+`entrynav1_coding_backup_restore.py restore` also accepts an opt-in
+`--restore-switch <snapshot>` finalization:
+
+- validates the switch snapshot before any coding write, refusing a snapshot recording the
+  debug value `04 86`, snapshots without VIN binding and snapshots for a different VIN than
+  the connected car;
+- runs only after CAFD, NCD signature, group/CPS match, `/coding` bytes and `HMI.service`
+  are all verified;
+- requires an interactive `ORIGINAL` confirmation after the HMI check unless `--yes` is
+  supplied;
+- restores and verifies the exact original switch (or removes it if originally absent),
+  then requests the final reboot.
+
+If finalization is not confirmed, the coding restore remains complete, the debug switch is
+left in place, and the command exits `2`. Without the option, the helper only prints the
+existing `restore-switch` final-step command and exits `0`.
+
+Offline verification: **146 tests passed, 1 optional password-crypt test skipped**, using
+the full PSdZData, all five stock SWFLs and the private E-Sys `resource.jar`. The new tests
+cover VIN/debug snapshot refusal, pre-write mismatch refusal, no finalization on failed HMI
+verification, no finalization in dry-run, declined/non-interactive confirmation, restore
+failure, successful restore-then-reboot ordering, and the GUI/helper reminders. No live
+vehicle test was performed; `restore-switch` and its finalization option remain
+offline-tested only.

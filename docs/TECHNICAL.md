@@ -149,6 +149,21 @@ VIN-matched original snapshot; ambiguous different originals require an explicit
 `--switch-backup` file. `restore-switch` is the final unwind step after coding and any SVK
 work.
 
+The debug firewall rule is applied at boot by the stock debug manager from this persistent
+switch. The running firewall state is not the thing to copy: by the time the first root
+window exists, the temporary debug boot has already applied the SSH rule. Restoring the
+pre-write switch value and rebooting lets the stock boot path regenerate the original
+network policy. Because `/var` survives both EVFS flushes and E-Sys coding, a full E-Sys
+flash is not a substitute for this step.
+
+`entrynav1_coding_backup_restore.py restore --restore-switch <snapshot>` makes that final
+step opt-in inside the complete `/coding` restore. It refuses a debug or non-VIN-bound
+snapshot and verifies the VIN before any coding write. After all CAFD, NCD/CPS, `/coding`
+and `HMI.service` checks pass, it requires `ORIGINAL` confirmation (unless `--yes`), restores
+and verifies the snapshot, then reboots. Without the option, the helper prints the
+`restore-switch` reminder. A cancelled or non-interactive finalization exits `2` while
+leaving the already-completed coding restore intact.
+
 ## FIS
 
 EVFS contains `etc/fis/db/00003A.xml` with a FIS record for

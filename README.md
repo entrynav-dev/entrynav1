@@ -240,6 +240,14 @@ The complete workflow:
 - restores NCD/CPS, then uploads all six `/coding` files over root SSH, reboots and verifies
   F101, the NCD signature, CPS, `/coding` bytes and `HMI.service`.
 
+The restore command supports an opt-in final step: `--restore-switch <snapshot>`. It validates
+that the snapshot is VIN-bound and is not the debug value before any coding write, then runs
+only after every coding check passes and `HMI.service` is active. It requires an interactive
+`ORIGINAL` confirmation unless `--yes` is supplied, restores the exact original switch,
+verifies it and reboots. Without the option the helper prints the final `restore-switch`
+reminder instead. If finalization is requested but not confirmed, the coding restore is
+complete, the debug switch stays in place, and the command exits `2`.
+
 In SSH Exploiter, select an INI with `[coding] keys` and `[coding] backup_dir`. After
 connecting, **Back up NCD/CPS + /coding…** performs the read-only capture. The app selects the
 newest verified backup for that VIN, and the unlock button stays disabled until one is
@@ -263,6 +271,13 @@ python entrynav1_restore_kit.py `
 python entrynav1_coding_backup_restore.py restore `
     --backup backups\<backup-directory> `
     --gateway 169.254.96.86 --local-ip 169.254.96.1
+
+# optional: after verifying the restored HMI menu, make the original switch/reboot
+# the final step of the same command (prompts for ORIGINAL; --yes skips that prompt)
+python entrynav1_coding_backup_restore.py restore `
+    --backup backups\<backup-directory> `
+    --restore-switch backups\switch\<snapshot>.json `
+    --gateway 169.254.96.86 --local-ip 169.254.96.1
 ```
 
 The helper is currently limited to `130.026.001`. The restore command prompts for the root
@@ -282,7 +297,9 @@ live-verified SVK/CAFD result does not by itself prove the `/coding` filesystem 
   private JSON snapshot. The snapshot is tied to the VIN hash. On a rerun where the live
   switch is already `04 86`, the GUI/core reuses a VIN-matched snapshot from
   `switch_backup_dir`; conflicting snapshots or no match require an explicit
-  `--switch-backup`.
+  `--switch-backup`. Restoring the switch and rebooting is the final step. A full E-Sys flash
+  or stock-EVFS reflash does **not** undo it: `/var` persists, so the debug firewall/SSH
+  behaviour can remain after E-Sys has restored all flash partitions.
 - **Recovery cleanup.** The integrated flash path already calls upstream's
   `restore_flash_mode()` before every reset and audits `100A`/`100E`. A separate `cleanup`
   command remains for interrupted runs or residual modes; it clears flash preconditions and
@@ -444,6 +461,7 @@ python entrynav1_ssh_unlock.py unlock `
     --switch-backup-dir backups\switch
 
 # after a successful pipeline: restore the six /coding filesystem files (root SSH required)
+# (the same restore command accepts --restore-switch after you have checked the HMI menu)
 python entrynav1_coding_backup_restore.py restore `
     --backup backups\<backup-directory> `
     --gateway 169.254.96.86 --local-ip 169.254.96.1
@@ -452,6 +470,7 @@ python entrynav1_coding_backup_restore.py restore `
 python entrynav1_ssh_unlock.py cleanup --gateway 169.254.96.86
 
 # final step, after complete coding restore and any fallback E-Sys work
+# (alternatively pass --restore-switch to the complete restore command)
 python entrynav1_ssh_unlock.py restore-switch `
     --ssh-ip <HU-IP> --switch-backup .\backups\switch\<snapshot>.json --reboot
 

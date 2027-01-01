@@ -12,7 +12,10 @@ Backup creates a private directory with:
   - F101.raw/.hex, F101-svk.txt, metadata.json, SHA256SUMS.txt
 
 Restore validates the backup signature, writes NCD/CPS, waits for the reset,
-uploads /coding, reboots and verifies F101 CAFD, NCD signature and /coding bytes.
+uploads /coding, reboots and verifies F101 CAFD, NCD signature, /coding bytes and
+HMI.service.  An opt-in ``--restore-switch`` snapshot can then restore the
+original /var switch and reboot; it runs only after every coding check passes
+and after an explicit final confirmation.
 
 Storage of keys:
   - coding_keys.json (L3 + NCD) is loaded via F31_CODING_KEYS or from
@@ -42,6 +45,7 @@ from typing import Any, Callable
 
 import entrynav1_ncd_coding as coding
 import entrynav1_remote as remote
+import entrynav1_switch as switch
 import entrynav1_uds as t
 
 EXPECTED_BTLD = "BTLD_00001ABA_130_026_001"
@@ -110,6 +114,82 @@ def ncd_status(groups: dict[int, bytes]) -> tuple[bool, int]:
     ok = coding.verify_wire(groups[coding.SIG_DID], coding.ncd_digest(content), ncd_key)
     hutr = groups[coding.HUTR_DID][coding.HUTR_OFFSET]
     return ok, hutr
+
+
+def load_final_switch_snapshot(path: str | Path) -> switch.SwitchSnapshot:
+    """Load an original-switch snapshot suitable for automatic finalization."""
+    snapshot = switch.load_snapshot(path)
+    if snapshot.state.is_debug:
+        raise switch.SwitchBackupError(
+            "the supplied switch snapshot records debug 04 86 as the original; refusing"
+        )
+    if not snapshot.vin_sha256:
+        raise switch.SwitchBackupError(
+            "the supplied switch snapshot is not VIN-bound; refusing automatic finalization"
+        )
+    return snapshot
+
+
+def verify_final_switch_snapshot(
+    snapshot: switch.SwitchSnapshot, target_vin: str | None
+) -> None:
+    if not target_vin:
+        raise switch.SwitchBackupError(
+            "target VIN is not readable; cannot verify the switch snapshot; "
+            "run entrynav1_ssh_unlock.py restore-switch manually"
+        )
+    if snapshot.vin_sha256 != switch.vin_digest(target_vin):
+        raise switch.SwitchBackupError(
+            "switch snapshot belongs to a different VIN; refusing finalization"
+        )
+
+
+def finalize_original_switch(
+    ssh: Any, snapshot: switch.SwitchSnapshot, *, assume_yes: bool = False
+) -> int:
+    """Restore the original switch and reboot after a confirmed HMI check.
+
+    This is deliberately the last action of a successful restore.  Without
+    ``assume_yes`` it requires an interactive ORIGINAL confirmation so debug
+    SSH is not closed before the operator has checked the restored menu.
+    """
+    if not assume_yes:
+        if not sys.stdin.isatty():
+            log("SWITCH FINALIZATION NOT PERFORMED: an interactive confirmation is required; "
+                "debug SSH is still enabled.")
+            log("The coding restore is complete. Check the display, then run "
+                "entrynav1_ssh_unlock.py restore-switch, or rerun with --yes after checking it.")
+            return 2
+        log("Check the iDrive display now: the full menu must be restored. "
+            "Finish any fallback E-Sys work before continuing.")
+        try:
+            answer = input(
+                "Type ORIGINAL to restore the original /var switch and reboot> "
+            )
+        except EOFError:
+            answer = ""
+        if answer.strip() != "ORIGINAL":
+            log("SWITCH FINALIZATION CANCELLED: the debug switch is still in place. "
+                "The coding restore is complete.")
+            return 2
+
+    try:
+        current = switch.capture_state(ssh)
+        after = switch.restore_state(ssh, snapshot, probe=current)
+    except Exception as exc:  # noqa: BLE001 - CLI boundary for a safety action
+        log("SWITCH FINALIZATION FAILED: %s" % exc)
+        log("The debug switch may still be in place; do not assume SSH is closed.")
+        return 1
+    log("original /var switch restored and verified: %s" % switch.describe_state(after))
+    log("rebooting head unit to apply the restored switch")
+    try:
+        remote.run(ssh, "sync; reboot", timeout=15.0)
+    except Exception as exc:  # noqa: BLE001 - the reboot normally drops the SSH session
+        log("reboot request could not be confirmed (%s: %s)" % (type(exc).__name__, exc))
+    log("SWITCH FINALIZATION COMPLETE: original switch restored and reboot requested.")
+    log("Debug SSH should close at this reboot; confirm TCP 22 is closed. "
+        "An E-Sys or full flash would not have undone the debug switch.")
+    return 0
 
 
 def check_f101(entries: list[Any], fingerprint: bytes | None, allow_modified: bool) -> tuple[list[str], list[str]]:
@@ -257,6 +337,13 @@ def cmd_restore(args: argparse.Namespace) -> int:
         log("Coding keys unavailable: %s" % status.get("error"))
         return 2
     _l3_key, ncd_key = coding._load_keys_checked()
+    final_switch = None
+    if getattr(args, "restore_switch", None):
+        try:
+            final_switch = load_final_switch_snapshot(args.restore_switch)
+        except Exception as exc:  # noqa: BLE001 - validate before any vehicle write
+            log("switch snapshot cannot be used: %s" % exc)
+            return 2
     backup_path = Path(args.backup).expanduser()
     if backup_path.is_dir():
         candidates = sorted(backup_path.glob("entrynav_original_*.json"))
@@ -278,6 +365,14 @@ def cmd_restore(args: argparse.Namespace) -> int:
         if vin and target and vin != target and not args.allow_vin_mismatch:
             log("VIN mismatch: backup %s != target %s; refuse (override with --allow-vin-mismatch)" % (vin, target))
             return 5
+        if final_switch is not None:
+            try:
+                verify_final_switch_snapshot(final_switch, target)
+            except Exception as exc:  # noqa: BLE001 - validate before any vehicle write
+                log("switch snapshot cannot be used: %s" % exc)
+                return 2
+            log("switch finalization: VIN-bound snapshot validated; it would run only after "
+                "the HMI check and the final ORIGINAL confirmation")
         log("DRY RUN OK: backup, keys and target reachable; nothing written")
         return 0
 
@@ -289,6 +384,12 @@ def cmd_restore(args: argparse.Namespace) -> int:
         return 5
     if not target:
         log("WARNING: target VIN not readable; continuing with signature-valid backup")
+    if final_switch is not None:
+        try:
+            verify_final_switch_snapshot(final_switch, target)
+        except Exception as exc:  # noqa: BLE001 - validate before any vehicle write
+            log("switch snapshot cannot be used: %s" % exc)
+            return 2
 
     # Acquire the SSH credential before the first vehicle write so a
     # non-interactive run cannot stop halfway through the coding sequence.
@@ -404,7 +505,20 @@ def cmd_restore(args: argparse.Namespace) -> int:
     if ok:
         log("RESTORE OK: CAFD, NCD/CPS and /coding verified; HMI active")
         log("Check the display for the full iDrive menu (Telefon, Navigation, Kontakte, ConnectedDrive).")
-        return 0
+        if final_switch is None:
+            log("FINAL STEP: after the HMI check and any fallback E-Sys work, restore the "
+                "original /var switch:")
+            log("  entrynav1_ssh_unlock.py restore-switch --ssh-ip <HU-IP> "
+                "--switch-backup <snapshot> --reboot")
+            log("This restore command can perform that opt-in final step with "
+                "--restore-switch <snapshot>.")
+            log("An E-Sys/full flash does not undo the debug switch or restore the "
+                "original SSH/firewall state.")
+            return 0
+        log("All coding checks passed; switch finalization is now awaiting the final confirmation.")
+        return finalize_original_switch(
+            ssh2, final_switch, assume_yes=bool(getattr(args, "yes", False))
+        )
     log("RESTORE INCOMPLETE: inspect the checks above; do not flash again.")
     return 1
 
@@ -434,6 +548,13 @@ def build_parser() -> argparse.ArgumentParser:
     restore.add_argument("--dry-run", action="store_true", help="validate backup/keys/target VIN without writes")
     restore.add_argument("--allow-vin-mismatch", action="store_true",
                          help="allow a deliberate bench transfer of another car's backup")
+    restore.add_argument("--restore-switch", metavar="SNAPSHOT",
+                         help="opt-in final step: after all checks pass and the HMI menu is "
+                              "confirmed, restore this VIN-bound original /var switch snapshot "
+                              "and reboot (normally disables debug SSH)")
+    restore.add_argument("--yes", action="store_true",
+                         help="with --restore-switch: skip the final ORIGINAL confirmation; "
+                              "you must still check the HMI display first")
     restore.add_argument("--password-file", help="file whose first line is the root password")
     restore.add_argument("--hostkey", help="optional pinned SSH SHA256 host-key fingerprint")
     restore.add_argument("--plink", help="path to PuTTY plink")

@@ -49,9 +49,11 @@ not written to a file by this tool. If that is a concern, run the tool on a sing
 PC. On a hardened system, use a local PuTTY session with Pageant/auth instead of the password
 options after modifying the wrapper.
 
-The fork's additional complete-backup gate, voltage gate and switch snapshots are covered by
-offline tests only; the complete `/coding` restore wrapper has not been run end-to-end on a
-vehicle. Upstream reports the integrated stock-SWFL/coding/SVK pipeline live-verified on the
-bench. Do not post your `l3_*.py`, `coding_keys.json`, passwords, full SVK dumps, complete
-coding backups, switch snapshots, VIN-coded diagnostic logs or BMW firmware in issues. SVK
-inventories and error messages are usually enough for support.
+The fork's additional complete-backup gate, voltage gate, switch snapshots and the opt-in
+`--restore-switch` finalization are covered by offline tests only; the complete `/coding`
+restore wrapper has not been run end-to-end on a vehicle. Upstream reports the integrated
+stock-SWFL/coding/SVK pipeline live-verified on the bench. The switch snapshot is private
+vehicle state; keep it out of issues and logs. Do not post your `l3_*.py`, `coding_keys.json`,
+passwords, full SVK dumps, complete coding backups, switch snapshots, VIN-coded diagnostic
+logs or BMW firmware in issues. SVK inventories and error messages are usually enough for
+support.
