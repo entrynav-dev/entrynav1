@@ -41,6 +41,8 @@ class GuiCafdTest(unittest.TestCase):
             note = gui.pipeline_follow_up(version)
             self.assertIn("restore-switch", note)
             self.assertIn("E-Sys or a full flash does not undo the debug switch", note)
+            self.assertNotIn("upstream", note.lower())
+            self.assertNotIn("integrated pipeline", note.lower())
         self.assertNotIn("complete NCD/CPS + /coding backup",
                          gui.pipeline_follow_up("130_016_001"))
 
@@ -53,8 +55,10 @@ class GuiCafdTest(unittest.TestCase):
 
     def test_complete_backup_note_explains_what_the_pipeline_does_not_cover(self):
         self.assertIn("six files under /coding", gui.COMPLETE_BACKUP_NOTE)
-        self.assertIn("restores the UDS coding blocks and SVK", gui.COMPLETE_BACKUP_NOTE)
+        self.assertIn("restore that backup afterwards", gui.COMPLETE_BACKUP_NOTE)
+        self.assertIn("the unlock process does not", gui.COMPLETE_BACKUP_NOTE)
         self.assertNotIn("separate from", gui.COMPLETE_BACKUP_NOTE)
+        self.assertNotIn("upstream", gui.COMPLETE_BACKUP_NOTE.lower())
 
     def test_no_cafd_warns_unchecks_once_and_can_reenable(self):
         app = self.make_app()

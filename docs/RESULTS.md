@@ -435,11 +435,15 @@ password-crypt test skipped**.
 ## Clearer backup note (fork branch, 2027-01-01)
 
 The action section's note previously said the complete backup "is separate from the upstream
-pipeline's UDS coding restore", which did not explain what either path actually covers. It now
-reads:
+pipeline's UDS coding restore", which did not explain what either path actually covers. It
+now reads:
 
-> 130.026.001 requires a verified complete NCD/CPS + /coding backup before unlock. The upstream
-> pipeline restores the UDS coding blocks and SVK, but not the six files under /coding.
+> Before unlocking 130.026.001, click the **Back up NCD/CPS + /coding…** button. You will need
+> to restore that backup afterwards; the unlock process does not restore the six files under
+> `/coding`.
 
-This matches the README and the helper's description. Offline suite: **142 tests passed, 1
-optional password-crypt test skipped**.
+The similar "integrated pipeline restores the UDS coding blocks and SVK" follow-up and the
+non-130.026.001 status text were also simplified so the GUI does not require the user to know
+about upstream internals. Developer documentation still describes the protocol details.
+
+Offline suite: **142 tests passed, 1 optional password-crypt test skipped**.
